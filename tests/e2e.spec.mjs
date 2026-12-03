@@ -315,3 +315,65 @@ test('a valid selection larger than shared staging is saved as one entry', async
     await request.delete(`/api/messages/${id}`);
   }
 });
+
+test('an entry with wide pasted content does not hide the buttons of any entry, at any width', async ({ page, request }) => {
+  const marker = `wide-${Date.now()}`;
+  const wide = await (await request.post('/api/messages', {
+    data: { text: `<p>${marker} pasted from a mail</p><table style="width:1400px" border="1"><tr><td>Site</td><td>Status</td><td>Owner</td></tr></table><div style="width:1600px">fixed-width block</div>` },
+  })).json();
+  const plain = await (await request.post('/api/messages', { data: { text: `<p>${marker} plain entry</p>` } })).json();
+  try {
+    await page.reload();
+    await expect(page.locator('.entry-card', { hasText: marker })).toHaveCount(2);
+    // 1440 down to 900 CSS px wide is what browser zoom from about 100 % to 160 % does to the page.
+    for (const width of [1440, 1280, 1100, 900]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layout = await page.evaluate((value) => {
+        const scroll = document.querySelector('.entries-scroll').getBoundingClientRect();
+        return [...document.querySelectorAll('.entry-card')].filter((card) => card.textContent.includes(value)).map((card) => ({
+          card: card.getBoundingClientRect().right,
+          actions: card.querySelector('.entry-actions').getBoundingClientRect().right,
+          scrollRight: scroll.right,
+        }));
+      }, marker);
+      for (const { card, actions, scrollRight } of layout) {
+        expect(card, `card inside the list at ${width}px`).toBeLessThanOrEqual(scrollRight);
+        expect(actions, `buttons visible at ${width}px`).toBeLessThanOrEqual(scrollRight);
+      }
+      const wideCard = page.locator('.entry-card', { hasText: 'pasted from a mail' });
+      await expect(wideCard.getByRole('button', { name: 'Delete entry' })).toBeInViewport();
+      expect(await wideCard.locator('.entry-content').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    }
+  } finally {
+    await request.delete(`/api/messages/${wide.id}`);
+    await request.delete(`/api/messages/${plain.id}`);
+  }
+});
+
+test('"Show less" stays reachable while scrolling a long expanded entry, and collapsing returns to the entry', async ({ page, request }) => {
+  const marker = `long-${Date.now()}`;
+  const lines = Array.from({ length: 300 }, (_, index) => `line ${index + 1}: A:admin@pe1# show router interface detail`);
+  const entry = await (await request.post('/api/messages', { data: { text: `<p>${marker}</p>${lines.join('<br>')}` } })).json();
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    const card = page.locator('.entry-card', { hasText: marker });
+    await card.getByRole('button', { name: 'Show more' }).click();
+    const showLess = card.getByRole('button', { name: 'Show less' });
+    await expect(showLess).toBeVisible();
+
+    const scroller = page.locator('.entries-scroll');
+    await scroller.evaluate((element, offset) => { element.style.scrollBehavior = 'auto'; element.scrollTop = offset; },
+      await card.evaluate((element) => element.offsetTop + element.offsetHeight / 2));
+    await expect(showLess).toBeInViewport();
+    const [button, list] = await Promise.all([showLess.boundingBox(), scroller.boundingBox()]);
+    expect(button.y + button.height).toBeLessThanOrEqual(list.y + list.height);
+    expect(button.y + button.height).toBeGreaterThan(list.y + list.height - 60); // floating at the bottom of the list
+
+    await showLess.click();
+    await expect(card.getByRole('button', { name: 'Show more' })).toBeVisible();
+    await expect(card.locator('.entry-id')).toBeInViewport();
+  } finally {
+    await request.delete(`/api/messages/${entry.id}`);
+  }
+});
