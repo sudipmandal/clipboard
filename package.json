@@ -1,6 +1,6 @@
 {
   "name": "clipboard",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "allowScripts": {
     "sqlite3": true
@@ -21,7 +21,8 @@
     "vue": "^3.5.42"
   },
   "overrides": {
-    "body-parser": "2.4.0"
+    "body-parser": "2.4.0",
+    "tar": "8.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
