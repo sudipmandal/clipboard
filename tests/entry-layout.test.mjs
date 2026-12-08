@@ -18,3 +18,11 @@ test('"Show less" floats while a long expanded entry is scrolled, and collapsing
   assert.match(message, /toggleExpanded\(\)/);
   assert.match(message, /scrollIntoView\(\{ block: 'start'/);
 });
+
+test('the entry buttons float at the top while a long expanded entry is scrolled', () => {
+  assert.match(message, /class="entry-actions-rail" :class="\{ 'is-floating': expanded && overflowing \}"/);
+  assert.match(message, /\.entry-actions-rail\.is-floating \{ position: sticky; top: 10px; \}/);
+  // The rail takes no space in the entry: -7px + 36px - 34px, the last collapsing with the header's -5px top margin.
+  assert.match(message, /\.entry-actions-rail \{[^}]*height: 36px; margin: -7px -125px -34px 0; pointer-events: none;/);
+  assert.match(message, /\.entry-actions \{[^}]*pointer-events: auto;/);
+});

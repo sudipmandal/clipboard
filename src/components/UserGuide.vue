@@ -34,7 +34,7 @@
           <ul>
             <li>Newest entries are on top. <strong>Auto-refresh</strong> reloads the list every 3 s so entries from other machines appear; your browser remembers the setting.</li>
             <li><strong>Search</strong> can be used to filter for specific content, including file names.</li>
-            <li>Entries longer than about 20 lines are collapsed: use <strong>Show more</strong> / <strong>Show less</strong>.</li>
+            <li>Entries longer than about 20 lines are collapsed: use <strong>Show more</strong> / <strong>Show less</strong>. While you scroll through an expanded entry, its pin, copy and delete buttons stay at the top of the list.</li>
             <li v-if="retention && retention !== 'off'">Entries are deleted automatically after <strong>{{ retention }}</strong>.</li>
             <li v-else-if="retention === 'off'">Entries are kept until you delete them.</li>
           </ul>

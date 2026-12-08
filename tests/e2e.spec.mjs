@@ -377,3 +377,37 @@ test('"Show less" stays reachable while scrolling a long expanded entry, and col
     await request.delete(`/api/messages/${entry.id}`);
   }
 });
+
+test('the entry buttons float at the top while scrolling a long expanded entry, and stay inside the entry', async ({ page, request }) => {
+  const marker = `buttons-${Date.now()}`;
+  const lines = Array.from({ length: 300 }, (_, index) => `line ${index + 1}: A:admin@pe1# show router interface detail`);
+  const entry = await (await request.post('/api/messages', { data: { text: `<p>${marker}</p>${lines.join('<br>')}` } })).json();
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    const card = page.locator('.entry-card', { hasText: marker });
+    const copy = card.getByRole('button', { name: 'Copy entry' });
+    const scroller = page.locator('.entries-scroll');
+    const scrollTo = (offset) => scroller.evaluate((element, value) => { element.style.scrollBehavior = 'auto'; element.scrollTop = value; }, offset);
+
+    // Collapsed: the buttons keep their place in the top-right corner of the entry.
+    const [cardBox, copyBox] = await Promise.all([card.boundingBox(), copy.boundingBox()]);
+    expect(Math.round(copyBox.y - cardBox.y)).toBe(11); // 1px border + 10px
+
+    await card.getByRole('button', { name: 'Show more' }).click();
+    await scrollTo(await card.evaluate((element) => element.offsetTop + element.offsetHeight / 2));
+    await expect(copy).toBeInViewport();
+    const [button, list] = await Promise.all([copy.boundingBox(), scroller.boundingBox()]);
+    expect(button.y).toBeGreaterThanOrEqual(list.y);
+    expect(button.y).toBeLessThan(list.y + 60); // floating at the top of the list
+    await copy.click();
+    await expect(card.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copied');
+
+    // At the end of the entry the buttons stop at its bottom edge instead of sliding out of it.
+    await scrollTo(await card.evaluate((element) => element.offsetTop + element.offsetHeight - 40));
+    const [end, endCard] = await Promise.all([copy.boundingBox(), card.boundingBox()]);
+    expect(end.y + end.height).toBeLessThanOrEqual(endCard.y + endCard.height);
+  } finally {
+    await request.delete(`/api/messages/${entry.id}`);
+  }
+});

@@ -1,5 +1,18 @@
 <template>
   <article class="entry-card" :class="{ 'is-mono': mono }">
+    <div class="entry-actions-rail" :class="{ 'is-floating': expanded && overflowing }">
+      <div class="entry-actions">
+        <button class="icon-button pin-button" type="button" :aria-label="isPinned ? 'Unpin' : 'Pin'" :title="isPinned ? 'Unpin entry' : 'Pin entry'" @click="$emit('togglePin', id, !isPinned)">
+          <i :class="isPinned ? 'bi bi-pin-angle-fill' : 'bi bi-pin-angle'" aria-hidden="true"></i>
+        </button>
+        <button class="icon-button copy-button" type="button" aria-label="Copy entry" :title="copied ? 'Copied' : 'Copy entry'" @click="copyToClipboard">
+          <i :class="copied ? 'bi bi-check-lg' : 'bi bi-copy'" aria-hidden="true"></i>
+        </button>
+        <button class="icon-button delete-button" type="button" aria-label="Delete entry" title="Delete entry" @click="deleteMessage">
+          <i class="bi bi-trash3" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
     <header class="entry-meta">
       <button class="entry-id" type="button" :title="`Copy pull command: ${curlCommand}`" :aria-label="`Entry ${id}: copy curl pull command`" @click="copyCurl">#{{ id }}</button>
       <time v-if="formattedDate" class="entry-time" :datetime="createdAt">{{ formattedDate }}</time>
@@ -8,17 +21,6 @@
       </button>
       <span v-if="curlCopied" class="meta-flash" aria-hidden="true">curl command copied</span>
     </header>
-    <div class="entry-actions">
-      <button class="icon-button pin-button" type="button" :aria-label="isPinned ? 'Unpin' : 'Pin'" :title="isPinned ? 'Unpin entry' : 'Pin entry'" @click="$emit('togglePin', id, !isPinned)">
-        <i :class="isPinned ? 'bi bi-pin-angle-fill' : 'bi bi-pin-angle'" aria-hidden="true"></i>
-      </button>
-      <button class="icon-button copy-button" type="button" aria-label="Copy entry" :title="copied ? 'Copied' : 'Copy entry'" @click="copyToClipboard">
-        <i :class="copied ? 'bi bi-check-lg' : 'bi bi-copy'" aria-hidden="true"></i>
-      </button>
-      <button class="icon-button delete-button" type="button" aria-label="Delete entry" title="Delete entry" @click="deleteMessage">
-        <i class="bi bi-trash3" aria-hidden="true"></i>
-      </button>
-    </div>
     <div ref="content" class="entry-content" :class="{ 'is-clamped': !expanded, 'has-more': overflowing && !expanded, 'is-empty': !safeMessage.trim() }" v-html="displayHtml"></div>
     <button v-if="overflowing" class="expand-toggle" :class="{ 'is-floating': expanded }" type="button" :aria-expanded="expanded" @click="toggleExpanded">
       <i :class="expanded ? 'bi bi-chevron-up' : 'bi bi-chevron-down'" aria-hidden="true"></i>
@@ -236,7 +238,12 @@ export default {
 .entry-content a { color: var(--primary-dark); text-decoration-thickness: 2px; text-underline-offset: 2px; }
 .entry-content img { display: block; max-width: 100%; height: auto; margin: 8px 0; border-radius: 10px; }
 .entry-content pre { max-width: 100%; overflow: auto; padding: 12px; border-radius: 9px; color: var(--pre-text); background: var(--pre-bg); }
-.entry-actions { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: row; gap: 7px; }
+/* The entry buttons sit in the card's right gutter (10px from the top and right edges) and take no space.
+   While a long entry is expanded they float at the top of the list, like "Show less" at the bottom. */
+.entry-actions-rail { position: relative; z-index: 3; height: 36px; margin: -7px -125px -34px 0; pointer-events: none; }
+.entry-actions-rail.is-floating { position: sticky; top: 10px; }
+.entry-actions { position: absolute; top: 0; right: 0; display: flex; flex-direction: row; gap: 7px; pointer-events: auto; }
+.entry-actions-rail.is-floating .icon-button { box-shadow: 0 6px 16px var(--shadow-medium); }
 .icon-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--border); border-radius: 10px; color: var(--primary-dark); background: var(--surface-soft); cursor: pointer; transition: color .18s ease, background .18s ease, transform .18s ease; }
 .icon-button:hover { color: #fff; background: var(--primary); transform: scale(1.05); }
 .copy-button:has(.bi-check-lg) { color: #fff; background: var(--primary); }
