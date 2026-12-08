@@ -1,7 +1,10 @@
 <template>
-  <article class="entry-card" :class="{ 'is-mono': mono }">
+  <article class="entry-card" :class="{ 'is-mono': mono }" :data-entry-id="id">
     <div class="entry-actions-rail" :class="{ 'is-floating': expanded && overflowing }">
       <div class="entry-actions">
+        <button class="icon-button view-button" type="button" aria-label="Open entry in full view" title="Open in full view" @click="$emit('view', id)">
+          <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+        </button>
         <button class="icon-button pin-button" type="button" :aria-label="isPinned ? 'Unpin' : 'Pin'" :title="isPinned ? 'Unpin entry' : 'Pin entry'" @click="$emit('togglePin', id, !isPinned)">
           <i :class="isPinned ? 'bi bi-pin-angle-fill' : 'bi bi-pin-angle'" aria-hidden="true"></i>
         </button>
@@ -80,7 +83,7 @@ export default {
     isPinned: { type: Boolean, default: false },
     files: { type: Array, default: () => [] },
   },
-  emits: ['deleteMessage', 'toggleMono', 'togglePin'],
+  emits: ['deleteMessage', 'toggleMono', 'togglePin', 'view'],
   data() { return { copied: false, curlCopied: false, copiedFileId: null, expanded: false, overflowing: false }; },
   computed: {
     safeMessage() {
@@ -230,7 +233,7 @@ export default {
 </script>
 
 <style>
-.entry-card { position: relative; min-width: 0; min-height: 68px; padding: 17px 135px 14px 17px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); color: var(--text); text-align: left; box-shadow: 0 5px 14px var(--shadow-soft); transition: background .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease; overflow-wrap: anywhere; }
+.entry-card { position: relative; min-width: 0; min-height: 68px; padding: 17px 178px 14px 17px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); color: var(--text); text-align: left; box-shadow: 0 5px 14px var(--shadow-soft); transition: background .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease; overflow-wrap: anywhere; }
 .entry-card:hover { background: var(--surface-hover); border-color: var(--border-highlight); transform: translateY(-2px); box-shadow: 0 10px 24px var(--shadow-medium); }
 /* Pasted content with a fixed width (mail tables, inline width styles) scrolls inside the entry instead of widening it. */
 .entry-content { min-width: 0; min-height: 22px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
@@ -240,7 +243,7 @@ export default {
 .entry-content pre { max-width: 100%; overflow: auto; padding: 12px; border-radius: 9px; color: var(--pre-text); background: var(--pre-bg); }
 /* The entry buttons sit in the card's right gutter (10px from the top and right edges) and take no space.
    While a long entry is expanded they float at the top of the list, like "Show less" at the bottom. */
-.entry-actions-rail { position: relative; z-index: 3; height: 36px; margin: -7px -125px -34px 0; pointer-events: none; }
+.entry-actions-rail { position: relative; z-index: 3; height: 36px; margin: -7px -168px -34px 0; pointer-events: none; }
 .entry-actions-rail.is-floating { position: sticky; top: 10px; }
 .entry-actions { position: absolute; top: 0; right: 0; display: flex; flex-direction: row; gap: 7px; pointer-events: auto; }
 .entry-actions-rail.is-floating .icon-button { box-shadow: 0 6px 16px var(--shadow-medium); }
@@ -259,7 +262,7 @@ export default {
 .meta-flash { color: var(--primary-dark); font-weight: 700; }
 .entry-content.is-clamped { max-height: 32em; max-height: 20lh; overflow-x: auto; overflow-y: hidden; }
 .entry-content.has-more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent); }
-.entry-card.is-mono .entry-content { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap; tab-size: 4; }
+.entry-card.is-mono .entry-content, .entry-viewer.is-mono .entry-content { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap; tab-size: 4; }
 .expand-toggle { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--primary-dark); background: var(--surface-soft); font-size: 12px; font-weight: 700; cursor: pointer; }
 .expand-toggle:hover { color: #fff; background: var(--primary); border-color: var(--primary); }
 /* An expanded long entry: "Show less" floats at the bottom of the list while the entry is scrolled through,

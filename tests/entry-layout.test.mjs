@@ -23,6 +23,23 @@ test('the entry buttons float at the top while a long expanded entry is scrolled
   assert.match(message, /class="entry-actions-rail" :class="\{ 'is-floating': expanded && overflowing \}"/);
   assert.match(message, /\.entry-actions-rail\.is-floating \{ position: sticky; top: 10px; \}/);
   // The rail takes no space in the entry: -7px + 36px - 34px, the last collapsing with the header's -5px top margin.
-  assert.match(message, /\.entry-actions-rail \{[^}]*height: 36px; margin: -7px -125px -34px 0; pointer-events: none;/);
+  assert.match(message, /\.entry-actions-rail \{[^}]*height: 36px; margin: -7px -168px -34px 0; pointer-events: none;/);
   assert.match(message, /\.entry-actions \{[^}]*pointer-events: auto;/);
+});
+
+test('an entry opens in full view from its expand button; the page address holds the open entry', () => {
+  const viewer = readFileSync(new URL('../src/components/EntryViewer.vue', import.meta.url), 'utf8');
+  assert.match(message, /class="icon-button view-button"[^>]*aria-label="Open entry in full view"[^>]*@click="\$emit\('view', id\)"/);
+  // Same sanitising, link icons and copy code as the list.
+  assert.match(viewer, /extends: ChatMessage/);
+  assert.match(viewer, /v-html="displayHtml"/);
+  assert.match(viewer, /showModal\(\)/);
+  for (const label of ['Previous entry', 'Next entry', 'Copy link to this entry', 'Download as text file', 'Copy entry', 'Close full view']) {
+    assert.match(viewer, new RegExp(`aria-label="${label}"`));
+  }
+  assert.match(app, /window\.history\.pushState\(\{ clippyViewer: true \}, '', `#\$\{id\}`\)/);
+  assert.match(app, /window\.history\.replaceState\(window\.history\.state, '', `#\$\{id\}`\)/);
+  assert.match(app, /addEventListener\('popstate', this\.syncViewerWithAddress\)/);
+  // Four buttons (4 x 36px + 3 x 7px gaps, 10px from the edge) fit in the right gutter.
+  assert.match(message, /\.entry-card \{[^}]*padding: 17px 178px 14px 17px;/);
 });

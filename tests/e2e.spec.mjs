@@ -411,3 +411,123 @@ test('the entry buttons float at the top while scrolling a long expanded entry, 
     await request.delete(`/api/messages/${entry.id}`);
   }
 });
+
+test('full view: opens from the expand button, closes with the close button, Esc, a click outside and Back', async ({ page, request }) => {
+  const marker = `viewer-${Date.now()}`;
+  const lines = Array.from({ length: 120 }, (_, index) => `line ${index + 1}: A:admin@pe1# show service id 100 sap`);
+  const entry = await (await request.post('/api/messages', { data: { text: `<p>${marker}</p>${lines.join('<br>')}` } })).json();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    const startUrl = page.url();
+    const card = page.locator('.entry-card', { hasText: marker });
+    const expand = card.getByRole('button', { name: 'Open entry in full view' });
+    const viewer = page.getByRole('dialog', { name: `Entry #${entry.id}` });
+
+    // Fills the window, shows the whole entry (never collapsed) with its own scroll; the address names the entry.
+    await expand.click();
+    await expect(viewer).toBeVisible();
+    const box = await viewer.boundingBox();
+    expect(box.width).toBeGreaterThan(1280 - 40);
+    expect(box.height).toBeGreaterThan(800 - 40);
+    const content = viewer.getByRole('region', { name: 'Entry content' });
+    await expect(content).toBeFocused();
+    await expect(content).toContainText('line 120:');
+    expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    expect(new URL(page.url()).hash).toBe(`#${entry.id}`);
+
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await viewer.getByRole('button', { name: 'Copy entry' }).click();
+    await expect(viewer.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copied');
+    await viewer.getByRole('button', { name: 'Copy link to this entry' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${startUrl.split('#')[0]}#${entry.id}`);
+
+    // Esc closes, restores the address and gives the focus back to the entry's expand button.
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(expand).toBeFocused();
+    await expect.poll(() => page.url()).toBe(startUrl);
+
+    await expand.click();
+    await viewer.getByRole('button', { name: 'Close full view' }).click();
+    await expect(viewer).toHaveCount(0);
+    await expect.poll(() => page.url()).toBe(startUrl);
+
+    await expand.click();
+    await page.mouse.click(5, 5); // outside the panel
+    await expect(viewer).toHaveCount(0);
+
+    await expand.click();
+    await page.goBack();
+    await expect(viewer).toHaveCount(0);
+    expect(page.url()).toBe(startUrl);
+    await expect(card).toBeVisible(); // still on the Clippy page
+  } finally {
+    await request.delete(`/api/messages/${entry.id}`);
+  }
+});
+
+test('full view: previous / next follow the list, a link opens the entry, .txt download, deleted entries are flagged', async ({ page, request }) => {
+  const marker = `browse-${Date.now()}`;
+  const ids = [];
+  for (const name of ['first', 'second', 'third']) {
+    ids.push((await (await request.post('/api/messages', { data: { text: `<p>${marker} ${name}</p>` } })).json()).id);
+  }
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('./');
+    await page.getByRole('searchbox', { name: 'Search entries' }).fill(marker); // list = the three entries, newest first
+    const newest = page.locator('.entry-card', { hasText: `${marker} third` });
+    await newest.getByRole('button', { name: 'Open entry in full view' }).click();
+    let viewer = page.getByRole('dialog');
+    await expect(viewer).toHaveAccessibleName(`Entry #${ids[2]}`);
+    await expect(viewer.locator('.viewer-position')).toHaveText('1 / 3');
+    await expect(viewer.getByRole('button', { name: 'Previous entry' })).toBeDisabled();
+
+    await viewer.getByRole('button', { name: 'Next entry' }).click();
+    await expect(viewer).toHaveAccessibleName(`Entry #${ids[1]}`);
+    await expect(viewer.getByRole('region', { name: 'Entry content' })).toContainText(`${marker} second`);
+    await page.keyboard.press('ArrowRight');
+    await expect(viewer).toHaveAccessibleName(`Entry #${ids[0]}`);
+    await expect(viewer.getByRole('button', { name: 'Next entry' })).toBeDisabled();
+    await page.keyboard.press('ArrowLeft');
+    await expect(viewer).toHaveAccessibleName(`Entry #${ids[1]}`);
+    expect(new URL(page.url()).hash).toBe(`#${ids[1]}`);
+
+    const download = page.waitForEvent('download');
+    await viewer.getByRole('link', { name: 'Download as text file' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(`clippy-${ids[1]}.txt`);
+    expect(await (await import('node:fs/promises')).readFile(await file.path(), 'utf8')).toContain(`${marker} second`);
+
+    // Browsing added no history steps: one Back closes the full view, focus lands on the entry it ended on.
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.entry-card', { hasText: `${marker} second` }).getByRole('button', { name: 'Open entry in full view' })).toBeFocused();
+
+    // Editing the address opens another entry.
+    await page.evaluate((id) => { window.location.hash = `#${id}`; }, ids[2]);
+    await expect(page.getByRole('dialog', { name: `Entry #${ids[2]}` })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // A link to an entry opens it directly in a freshly loaded page (auto-refresh on, for the next step).
+    await page.evaluate(() => window.localStorage.setItem('clippy.autoRefresh', '1'));
+    await page.goto('about:blank');
+    await page.goto(`./#${ids[0]}`);
+    viewer = page.getByRole('dialog', { name: `Entry #${ids[0]}` });
+    await expect(viewer.getByRole('region', { name: 'Entry content' })).toContainText(`${marker} first`);
+
+    // Deleted elsewhere while open: the last version stays, with a notice.
+    await request.delete(`/api/messages/${ids[0]}`);
+    await expect(viewer.getByRole('status').filter({ hasText: 'has been deleted' })).toBeVisible({ timeout: 8000 });
+    await expect(viewer.getByRole('region', { name: 'Entry content' })).toContainText(`${marker} first`);
+    await viewer.getByRole('button', { name: 'Close full view' }).click();
+
+    // A link to an entry that no longer exists says so.
+    await page.goto('about:blank');
+    await page.goto(`./#${ids[0]}`);
+    await expect(page.getByRole('dialog').getByRole('status').filter({ hasText: 'does not exist' })).toBeVisible();
+  } finally {
+    for (const id of ids) await request.delete(`/api/messages/${id}`);
+  }
+});
