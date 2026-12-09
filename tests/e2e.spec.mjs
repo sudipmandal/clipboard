@@ -400,8 +400,11 @@ test('the entry buttons float at the top while scrolling a long expanded entry, 
     const [button, list] = await Promise.all([copy.boundingBox(), scroller.boundingBox()]);
     expect(button.y).toBeGreaterThanOrEqual(list.y);
     expect(button.y).toBeLessThan(list.y + 60); // floating at the top of the list
+    // The floating button really copies: success state and clipboard content.
+    await recordClipboard(page);
     await copy.click();
-    await expect(card.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copied');
+    await expect(copy).toHaveAttribute('title', 'Copied');
+    expect(await page.evaluate(() => window.copiedHtml)).toContain(marker);
 
     // At the end of the entry the buttons stop at its bottom edge instead of sliding out of it.
     await scrollTo(await card.evaluate((element) => element.offsetTop + element.offsetHeight - 40));
@@ -436,11 +439,13 @@ test('full view: opens from the expand button, closes with the close button, Esc
     expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     expect(new URL(page.url()).hash).toBe(`#${entry.id}`);
 
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await recordClipboard(page);
     await viewer.getByRole('button', { name: 'Copy entry' }).click();
     await expect(viewer.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copied');
+    expect(await page.evaluate(() => window.copiedHtml)).toContain('line 120:');
     await viewer.getByRole('button', { name: 'Copy link to this entry' }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${startUrl.split('#')[0]}#${entry.id}`);
+    await expect(viewer.getByRole('button', { name: 'Copy link to this entry' })).toHaveAttribute('title', 'Link copied');
+    expect(await page.evaluate(() => window.copiedText)).toBe(`${startUrl.split('#')[0]}#${entry.id}`);
 
     // Esc closes, restores the address and gives the focus back to the entry's expand button.
     await page.keyboard.press('Escape');
@@ -531,3 +536,18 @@ test('full view: previous / next follow the list, a link opens the entry, .txt d
     for (const id of ids) await request.delete(`/api/messages/${id}`);
   }
 });
+
+// A recording clipboard, as in the other copy tests: the real one depends on the browser build and its
+// permissions (Playwright's bundled Chromium refuses it without a grant), so a copy could fail for reasons
+// that have nothing to do with Clippy.
+async function recordClipboard(page) {
+  await page.evaluate(() => {
+    window.copiedHtml = null;
+    window.copiedText = null;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      write: async (items) => { window.copiedHtml = await (await items[0].items['text/html']).text(); },
+      writeText: async (text) => { window.copiedText = text; },
+    } });
+    window.ClipboardItem = class ClipboardItem { constructor(items) { this.items = items; } };
+  });
+}
