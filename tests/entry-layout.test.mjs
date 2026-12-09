@@ -43,3 +43,13 @@ test('an entry opens in full view from its expand button; the page address holds
   // Four buttons (4 x 36px + 3 x 7px gaps, 10px from the edge) fit in the right gutter.
   assert.match(message, /\.entry-card \{[^}]*padding: 17px 178px 14px 17px;/);
 });
+
+test('the legacy copy works inside the full view and reports success only for a real copy', () => {
+  const viewer = readFileSync(new URL('../src/components/EntryViewer.vue', import.meta.url), 'utf8');
+  // The modal dialog makes the page behind it inert: the off-screen copy is rendered inside the dialog.
+  assert.match(message, /this\.copyHost\(\)\.appendChild\(holder\)/);
+  assert.match(viewer, /copyHost\(\) \{\s*return this\.\$refs\.viewer \|\| document\.body;/);
+  assert.match(message, /const copied = selected && document\.execCommand\('copy'\);/);
+  assert.match(message, /if \(!done\) throw new Error\('the browser did not copy the selection'\);/);
+  assert.match(viewer, /if \(!done\) throw new Error\('the browser did not copy the link'\);/);
+});

@@ -82,6 +82,10 @@ export default {
     window.removeEventListener('keydown', this.onKeydown);
   },
   methods: {
+    // Render the off-screen copy inside the modal dialog: the page behind it is inert.
+    copyHost() {
+      return this.$refs.viewer || document.body;
+    },
     close() {
       this.$refs.viewer.close();
     },
@@ -113,8 +117,9 @@ export default {
           area.style.opacity = '0';
           this.$refs.viewer.appendChild(area);
           area.select();
-          document.execCommand('copy');
+          const done = document.execCommand('copy');
           area.remove();
+          if (!done) throw new Error('the browser did not copy the link');
         }
         this.linkCopied = true;
         window.setTimeout(() => { this.linkCopied = false; }, 1600);

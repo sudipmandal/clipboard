@@ -194,12 +194,17 @@ export default {
       holder.className = 'copy-holder';
       holder.innerHTML = this.safeMessage;
       holder.style.cssText = `position: fixed; left: -10000px; top: 0; white-space: ${this.mono ? 'pre-wrap' : 'normal'};`;
-      document.body.appendChild(holder);
+      this.copyHost().appendChild(holder);
       try {
         return use(holder);
       } finally {
         holder.remove();
       }
+    },
+    // Where the off-screen copy is rendered. The full view (EntryViewer) overrides it: while its modal dialog is
+    // open the rest of the page is inert, and nothing outside the dialog can be selected.
+    copyHost() {
+      return document.body;
     },
     renderedText() {
       return this.withStoredCopy((holder) => holder.innerText) || this.plainText;
@@ -214,15 +219,19 @@ export default {
           })]);
         } else {
           // Copy the entry as stored, not the displayed one (which carries the link icons).
-          this.withStoredCopy((holder) => {
+          // Success only if something was really selected and the browser accepted the copy.
+          const done = this.withStoredCopy((holder) => {
             const range = document.createRange();
             range.selectNodeContents(holder);
             const selection = window.getSelection();
             selection.removeAllRanges();
             selection.addRange(range);
-            document.execCommand('copy');
+            const selected = selection.toString() !== '' || (holder.querySelector('img') !== null && !selection.getRangeAt(0).collapsed);
+            const copied = selected && document.execCommand('copy');
             selection.removeAllRanges();
+            return copied;
           });
+          if (!done) throw new Error('the browser did not copy the selection');
         }
         this.copied = true;
         window.setTimeout(() => { this.copied = false; }, 1600);

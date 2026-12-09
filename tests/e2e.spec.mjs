@@ -551,3 +551,56 @@ async function recordClipboard(page) {
     window.ClipboardItem = class ClipboardItem { constructor(items) { this.items = items; } };
   });
 }
+
+test('full view copies the entry through the legacy fallback (plain HTTP), the same text as the list', async ({ page, request }) => {
+  const marker = `legacy-${Date.now()}`;
+  const lines = Array.from({ length: 40 }, (_, index) => `line ${index + 1}: A:admin@pe1# show port 1/1/c1/1`);
+  const entry = await (await request.post('/api/messages', { data: { text: `<p>${marker}</p>${lines.join('<br>')}` } })).json();
+  try {
+    await page.reload();
+    // What a plain-HTTP (non-secure) page has: no modern clipboard API, only document.execCommand('copy'),
+    // which copies the current selection. The stub records what was really selected.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      window.ClipboardItem = undefined;
+      window.copyResult = true;
+      document.execCommand = (command) => {
+        if (command !== 'copy') return false;
+        const active = document.activeElement;
+        window.copiedText = active instanceof HTMLTextAreaElement
+          ? active.value.slice(active.selectionStart, active.selectionEnd)
+          : window.getSelection().toString();
+        return window.copyResult;
+      };
+    });
+    const card = page.locator('.entry-card', { hasText: marker });
+    await card.getByRole('button', { name: 'Copy entry' }).click();
+    await expect(card.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copied');
+    const fromList = await page.evaluate(() => window.copiedText);
+    expect(fromList).toContain(marker);
+    expect(fromList).toContain('line 40:');
+
+    // In full view the page behind the modal dialog is inert: the copy must still select and copy the entry.
+    await page.evaluate(() => { window.copiedText = null; });
+    await card.getByRole('button', { name: 'Open entry in full view' }).click();
+    const viewer = page.getByRole('dialog', { name: `Entry #${entry.id}` });
+    await viewer.getByRole('button', { name: 'Copy entry' }).click();
+    await expect(viewer.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copied');
+    expect(await page.evaluate(() => window.copiedText)).toBe(fromList);
+
+    await viewer.getByRole('button', { name: 'Copy link to this entry' }).click();
+    await expect(viewer.getByRole('button', { name: 'Copy link to this entry' })).toHaveAttribute('title', 'Link copied');
+    expect(await page.evaluate(() => window.copiedText)).toBe(page.url());
+
+    // A copy the browser refuses is not reported as done.
+    await page.evaluate(() => { window.copyResult = false; });
+    await page.waitForTimeout(1700); // the earlier success states have reset
+    await viewer.getByRole('button', { name: 'Copy entry' }).click();
+    await viewer.getByRole('button', { name: 'Copy link to this entry' }).click();
+    await page.waitForTimeout(300);
+    await expect(viewer.getByRole('button', { name: 'Copy entry' })).toHaveAttribute('title', 'Copy entry');
+    await expect(viewer.getByRole('button', { name: 'Copy link to this entry' })).toHaveAttribute('title', 'Copy link to this entry');
+  } finally {
+    await request.delete(`/api/messages/${entry.id}`);
+  }
+});
