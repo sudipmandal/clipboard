@@ -91,7 +91,8 @@ services:
 * Paste or type in **Compose**, then click **Send entry** or press `Ctrl`+`Enter` (`⌘`+`Enter` on macOS). Newest entries are listed first.
 * **Auto-refresh** (top right of the list) reloads the list every 3 s so entries sent from other devices appear on their own.
 * Each entry shows its number (`#12`), its time and a **Mono** toggle. Text that looks like terminal or config output is shown in monospace automatically.
-* Long entries are collapsed after about 20 lines (**Show more**). While expanded, **Show less** stays reachable at the bottom of the entries panel; collapsing returns the entry header to view. Wide pasted tables or fixed-width blocks scroll inside their entry without hiding the entry controls. A deleted entry can be restored with **Undo** for a few seconds.
+* The expand button opens an entry in full view, using the whole browser window. There you can browse to the previous / next entry (buttons or ← →), copy a link to the entry and download it as a `.txt` file. The page address names the open entry (`…/#12`), so the link opens it directly. Close it with the close button, Esc, a click outside it or the browser Back button. If the entry is deleted meanwhile, the full view keeps its last version and says so.
+* Long entries are collapsed after about 20 lines (**Show more**). While expanded, the entry buttons stay reachable at the top of the entries panel and **Show less** at the bottom; collapsing returns the entry header to view. Wide pasted tables or fixed-width blocks scroll inside their entry without hiding the entry controls. A deleted entry can be restored with **Undo** for a few seconds.
 * **Guide** (top right) opens a short in-app user guide.
 * Use the sun/moon button to switch between light and dark themes; your browser remembers the choice.
 * Pin important entries at the top of the list. Pinned entries intentionally bypass `RETENTION_TIME` and remain stored until they are unpinned or manually deleted.
@@ -153,6 +154,8 @@ Current application version: **1.7.0**. This release keeps entry controls visibl
 Pushing a semantic-version tag such as `v1.7.0` starts the GitHub Actions workflow. The tag build publishes the multi-architecture Docker image and creates a GitHub Release with generated release notes. GitHub automatically provides source-code archives in `.zip` and `.tar.gz` formats for the tag.
 
 ## Security
+
+The full-view update uses Vue 3.5.47 and Vite 8.4.2 with the Vue plugin 6.1.1. Browser and accessibility tests use Playwright 1.65.2 and `@axe-core/playwright` 4.14.1.
 
 The dependency lockfile pins patched releases for all known production advisories. In particular, Express's transitive `body-parser` dependency is overridden to `2.4.0`, preventing unauthenticated denial of service through malformed compressed request bodies (GHSA-27r3-jxmh-p828).
 

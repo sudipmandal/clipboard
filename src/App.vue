@@ -61,6 +61,7 @@
               @deleteMessage="deleteMessage"
               @toggleMono="toggleMono"
               @togglePin="togglePin"
+              @view="openViewer"
             />
           </TransitionGroup>
           <div v-else-if="messages.length === 0" class="empty-state">
@@ -100,6 +101,22 @@
       </aside>
     </section>
     <UserGuide ref="guide" :retention="retention" :limits="limits" />
+    <EntryViewer
+      v-if="viewingId !== null"
+      :id="viewingId"
+      :message="viewSnapshot ? viewSnapshot.message : ''"
+      :created-at="viewSnapshot ? viewSnapshot.created_at : ''"
+      :mono="Boolean(viewSnapshot && viewSnapshot.mono)"
+      :files="viewSnapshot ? viewSnapshot.files || [] : []"
+      :missing="viewedEntry === null"
+      :seen="viewSnapshot !== null"
+      :position="viewerNeighbours.position"
+      :previous-id="viewerNeighbours.previousId"
+      :next-id="viewerNeighbours.nextId"
+      @close="closeViewer"
+      @navigate="navigateViewer"
+      @toggleMono="toggleMono"
+    />
     <div v-if="undoId !== null" class="undo-toast" role="status">
       <i class="bi bi-trash3" aria-hidden="true"></i>
       <span>Entry #{{ undoId }} deleted</span>
@@ -113,6 +130,7 @@
 import ChatInput from './components/ChatInput.vue';
 import ChatMessage from './components/ChatMessage.vue';
 import UserGuide from './components/UserGuide.vue';
+import EntryViewer from './components/EntryViewer.vue';
 
 const APP_VERSION = __APP_VERSION__;
 const AUTO_REFRESH_MS = 3000;
@@ -126,6 +144,12 @@ function textHash(text) {
   return (hash >>> 0).toString(36);
 }
 
+// The entry open in full view is kept in the page address: …/clipboard/#42 is a link to entry 42.
+function entryIdFromHash() {
+  const match = /^#(\d+)$/.exec(window.location.hash);
+  return match ? Number(match[1]) : null;
+}
+
 function readAutoRefreshSetting() {
   try { return window.localStorage.getItem(AUTO_REFRESH_KEY) === '1'; } catch { return false; }
 }
@@ -136,7 +160,7 @@ function writeAutoRefreshSetting(enabled) {
 
 export default {
   name: 'App',
-  components: { ChatInput, ChatMessage, UserGuide },
+  components: { ChatInput, ChatMessage, EntryViewer, UserGuide },
   data() {
     return {
       messages: [],
@@ -147,7 +171,10 @@ export default {
       retention: '',
       limits: null,
       undoId: null,
-      searchQuery: ''
+      searchQuery: '',
+      loaded: false,
+      viewingId: null,
+      viewSnapshot: null, // last known version of the viewed entry, kept if it is deleted meanwhile
     };
   },
   computed: {
@@ -161,7 +188,26 @@ export default {
         const fileNames = (msg.files || []).map((file) => file.name.toLowerCase()).join(' ');
         return visibleText.includes(query) || fileNames.includes(query);
       });
-    }
+    },
+    viewedEntry() {
+      return this.messages.find((message) => message.id === this.viewingId) || null;
+    },
+    // Previous / next follow the list as shown (pinned first, newest first, search applied).
+    viewerNeighbours() {
+      const list = this.filteredMessages;
+      const index = list.findIndex((message) => message.id === this.viewingId);
+      if (index < 0) return { position: '', previousId: null, nextId: null };
+      return {
+        position: `${index + 1} / ${list.length}`,
+        previousId: index > 0 ? list[index - 1].id : null,
+        nextId: index < list.length - 1 ? list[index + 1].id : null,
+      };
+    },
+  },
+  watch: {
+    viewedEntry(entry) {
+      if (entry) this.viewSnapshot = entry;
+    },
   },
   created() {
     this.refreshTimer = null;
@@ -185,11 +231,64 @@ export default {
           this.messages = rows;
           this.fetchConfig(); // storage use may have changed
         }
+        if (!this.loaded) {
+          this.loaded = true;
+          this.syncViewerWithAddress(); // opened from a link to an entry
+        }
       } catch (error) {
         console.error('Unable to fetch entries:', error);
       } finally {
         this.fetchInFlight = false;
       }
+    },
+    showInViewer(id) {
+      this.viewingId = id;
+      this.viewSnapshot = this.messages.find((message) => message.id === id) || null;
+    },
+    // Opening adds a history step, so the browser Back button (or a phone's back gesture) closes the full view.
+    openViewer(id) {
+      window.history.pushState({ clippyViewer: true }, '', `#${id}`);
+      this.showInViewer(id);
+    },
+    // Browsing replaces the address without adding history steps: Back still closes the full view.
+    navigateViewer(id) {
+      window.history.replaceState(window.history.state, '', `#${id}`);
+      this.showInViewer(id);
+    },
+    closeViewer() {
+      const id = this.viewingId;
+      if (id === null) return;
+      this.viewingId = null;
+      this.viewSnapshot = null;
+      if (window.history.state?.clippyViewer) {
+        window.history.back();
+      } else if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      this.focusEntry(id);
+    },
+    // Back / forward, a pasted link or an edited address.
+    syncViewerWithAddress() {
+      if (!this.loaded) return;
+      const id = entryIdFromHash();
+      if (id === this.viewingId) return;
+      if (id !== null) {
+        this.showInViewer(id);
+      } else {
+        const previous = this.viewingId;
+        this.viewingId = null;
+        this.viewSnapshot = null;
+        this.focusEntry(previous);
+      }
+    },
+    // After the full view closes, show and focus the entry it ended on.
+    focusEntry(id) {
+      this.$nextTick(() => {
+        const button = this.$refs.chatMessages?.querySelector(`[data-entry-id="${id}"] .view-button`);
+        if (!button) return;
+        button.focus({ preventScroll: true });
+        button.closest('.entry-card').scrollIntoView({ block: 'nearest' });
+      });
     },
     toggleAutoRefresh() {
       this.autoRefresh = !this.autoRefresh;
@@ -343,6 +442,8 @@ export default {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('dragover', this.preventStrayFileDrop);
     window.addEventListener('drop', this.preventStrayFileDrop);
+    window.addEventListener('popstate', this.syncViewerWithAddress);
+    window.addEventListener('hashchange', this.syncViewerWithAddress);
   },
   beforeUnmount() {
     window.clearInterval(this.refreshTimer);
@@ -350,6 +451,8 @@ export default {
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('dragover', this.preventStrayFileDrop);
     window.removeEventListener('drop', this.preventStrayFileDrop);
+    window.removeEventListener('popstate', this.syncViewerWithAddress);
+    window.removeEventListener('hashchange', this.syncViewerWithAddress);
   },
 };
 </script>

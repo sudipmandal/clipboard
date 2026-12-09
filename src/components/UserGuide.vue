@@ -34,7 +34,7 @@
           <ul>
             <li>Newest entries are on top. <strong>Auto-refresh</strong> reloads the list every 3 s so entries from other machines appear; your browser remembers the setting.</li>
             <li><strong>Search</strong> can be used to filter for specific content, including file names.</li>
-            <li>Entries longer than about 20 lines are collapsed: use <strong>Show more</strong> / <strong>Show less</strong>.</li>
+            <li>Entries longer than about 20 lines are collapsed: use <strong>Show more</strong> / <strong>Show less</strong>. While you scroll through an expanded entry, its buttons stay at the top of the list.</li>
             <li v-if="retention && retention !== 'off'">Entries are deleted automatically after <strong>{{ retention }}</strong>.</li>
             <li v-else-if="retention === 'off'">Entries are kept until you delete them.</li>
           </ul>
@@ -45,6 +45,7 @@
           <dl class="guide-controls">
             <dt><span class="chip chip-id">#12</span></dt><dd>Entry number. Click it to copy the <code>curl</code> command that prints this entry in a terminal.</dd>
             <dt><span class="chip"><i class="bi bi-terminal" aria-hidden="true"></i> Mono</span></dt><dd>Switch between monospace (CLI output) and normal text. Shared with everyone.</dd>
+            <dt><span class="chip chip-icon"><i class="bi bi-arrows-angle-expand" aria-hidden="true"></i></span></dt><dd>Open the entry in full view, using the whole browser window. Browse to the previous / next entry with <i class="bi bi-chevron-left" aria-hidden="true"></i> <i class="bi bi-chevron-right" aria-hidden="true"></i> or <kbd>←</kbd> <kbd>→</kbd>, copy a link to the entry <i class="bi bi-link-45deg" aria-hidden="true"></i> (the page address, e.g. <code>…/#12</code>, opens it) or download it as a <code>.txt</code> file <i class="bi bi-download" aria-hidden="true"></i>. Close it with <i class="bi bi-x-lg" aria-hidden="true"></i>, <kbd>Esc</kbd>, a click outside it or the browser <strong>Back</strong> button.</dd>
             <dt><span class="chip chip-icon"><i class="bi bi-pin-angle" aria-hidden="true"></i></span></dt><dd>Pin the entry: keeps it at the top and exempts it from automatic retention until it is unpinned.</dd>
             <dt><span class="chip chip-icon"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span></dt><dd>Shown after every web address in an entry: opens it in a new tab. Links never replace the Clippy page.</dd>
             <dt><span class="chip chip-icon"><i class="bi bi-copy" aria-hidden="true"></i></span></dt><dd>Copy the entry: formatted for documents and mail, plain text with line breaks for terminals.</dd>
