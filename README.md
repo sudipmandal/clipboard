@@ -155,6 +155,8 @@ Pushing a semantic-version tag such as `v1.7.0` starts the GitHub Actions workfl
 
 ## Security
 
+The full-view update uses Vue 3.5.47 and Vite 8.4.2 with the Vue plugin 6.1.1. Browser and accessibility tests use Playwright 1.65.2 and `@axe-core/playwright` 4.14.1.
+
 The dependency lockfile pins patched releases for all known production advisories. In particular, Express's transitive `body-parser` dependency is overridden to `2.4.0`, preventing unauthenticated denial of service through malformed compressed request bodies (GHSA-27r3-jxmh-p828).
 
 The Docker build runs tests and frontend compilation on BuildKit's native build platform, then installs production dependencies separately for each target architecture. This keeps the published `linux/amd64` and `linux/arm64` variants native while avoiding emulated test execution.
